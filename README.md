@@ -1,142 +1,77 @@
-# DevOps Real-Time WebSocket Chat Application
+# DEVOPS_PROJ_2026 | Containerized HTTP Deployment Lab
 
-## Project Overview
+A small DevOps lab demonstrating a Node.js HTTP service behind an Nginx reverse proxy, containerized with Docker Compose. It includes a pull-request validation pipeline and a guarded, manual EC2 deployment workflow.
 
-This is a production-style DevOps project that demonstrates deployment of a real-time WebSocket chat application using Docker, Nginx, and CI/CD on AWS EC2.
-
-The system enables multiple users to communicate in real time using Socket.IO over WebSockets.
-
----
-
-## Tech Stack
-
-- **Node.js** - JavaScript runtime
-- **Express.js** - Web framework
-- **Socket.IO** - Real-time communication library
-- **Nginx** - Reverse proxy & load balancer
-- **Docker** - Containerization
-- **Docker Compose** - Container orchestration
-- **AWS EC2** - Cloud deployment
-
----
+The current code uses Node's built-in `http` module and returns a plain-text response. It does not implement Express, Socket.IO, WebSocket upgrades, chat messaging or load balancing across multiple application replicas.
 
 ## Architecture
 
-For detailed architecture diagram, see [arch.diagram](./arch.diagram)
-
-**Communication Flow:**
-- User Browser → Nginx (Reverse Proxy, Port 80) → Node.js + Express + Socket.IO (Port 3000) → Real-Time WebSocket Communication
-
----
-
-## WebSocket Flow
-
-1. Client connects via Socket.IO
-2. Nginx forwards HTTP/WebSocket upgrade requests to backend
-3. Backend broadcasts messages to all connected clients
-4. Real-time updates across multiple browser tabs instantly
-
----
-
-## Project Structure
-
-```
-DEVOPS_PROJ_2026/
-├── Dockerfile              # Docker image configuration
-├── docker-compose.yml       # Multi-container setup
-├── server.js               # Node.js application
-├── package.json            # Dependencies
-├── README.md               # This file
-├── arch.diagram            # Architecture diagram
-└── nginx/
-    └── default.conf        # Nginx configuration
+```text
+Browser / curl -> Nginx (host port 80) -> app:3000 (Node.js HTTP)
+                         Docker Compose bridge network
 ```
 
----
+See [the architecture diagram](./arch.diagram) for component responsibilities and network boundaries. The Compose configuration also publishes host port 3000 for direct application testing.
 
-## Setup & Deployment
+**Stack:** Node.js, Docker, Docker Compose, Nginx, GitHub Actions; AWS EC2 is an optional deployment target.
 
-### Prerequisites
-- Docker & Docker Compose installed
-- Git configured
+## Run locally
 
-### Local Development
+Prerequisites: Git, Docker and Docker Compose (with `up --wait` support).
 
 ```bash
-# Clone repository
-git clone https://github.com/<your-username>/DEVOPS_PROJ_2026.git
+git clone https://github.com/Thoyaj25/DEVOPS_PROJ_2026.git
 cd DEVOPS_PROJ_2026
 
-# Start containers
-docker compose up -d --build
+docker compose config --quiet
+docker compose up -d --build --wait --wait-timeout 90
 
-# Access application
-http://localhost
+curl --fail --silent --show-error http://localhost/
+curl --fail --silent --show-error http://localhost:3000/
 ```
 
-### Stop Containers
+Both endpoints should return an HTTP 200 response containing `DevOps App Running on EC2` (the current application's response text; this does not imply that a local run is on EC2).
 
 ```bash
+docker compose ps
+docker compose logs --tail=50
 docker compose down
 ```
 
-### AWS EC2 Deployment
+The last command stops the lab without deleting named volumes.
 
-Pull requests validate the Compose configuration and run a local HTTP smoke test on a disposable GitHub-hosted runner. They do not connect to EC2.
+## CI/CD safety
 
-The EC2 workflow is manual-only after merge. To deploy, open **Actions → Validate and deploy to EC2 → Run workflow**, choose `main`, and explicitly confirm the deployment. It requires `EC2_HOST`, `EC2_SSH_KEY`, and a separately verified `EC2_HOST_FINGERPRINT` in GitHub Actions secrets. Use a dedicated, authorized deployment host and establish its SSH fingerprint through a trusted channel before setting the secret. Never commit or print those values.
+The GitHub Actions workflow runs on pull requests to `main`. It checks Compose and JavaScript syntax, builds and starts the containers on a disposable hosted runner, tests HTTP via Nginx, and stops the test containers. The EC2 deployment job is skipped on pull requests.
 
-The remote checkout must already be on a clean `main` branch under `~/DEVOPS_APP`. Updates are fast-forward only; the workflow validates Compose and rebuilds the services without deleting volumes, resetting local changes or pruning the host. Verify application health after the deployment. This is a deployment lab, not a zero-downtime guarantee. Running EC2 and associated AWS resources may incur charges.
+[Isolated validation run 51410970476](https://github.com/Thoyaj25/DEVOPS_PROJ_2026/actions/runs/51410970476) passed on Dec 24, 2026 IST: Compose and JavaScript validation, HTTP response through Nginx, and test-container cleanup succeeded. The EC2 job was skipped. This is evidence of lab validation, not a live AWS or production availability claim.
 
-```bash
-# Deploy to EC2
-docker compose up -d --build
+## Optional EC2 deployment
 
-# Access deployed application
-http://<ec2-host>
-```
+The deployment workflow is manual-only on `main`. For an authorized, dedicated EC2 instance, configure:
 
----
+- `EC2_HOST`: intended instance hostname.
+- `EC2_SSH_KEY`: the authorized deployment key.
+- `EC2_HOST_FINGERPRINT`: the SSH host key fingerprint verified through a trusted channel.
 
-## Testing the Application
+Store the values as GitHub Actions secrets, never in source control. The instance must have Docker Compose, an authorized deployment account and a clean checkout on `main` at `~/DEVOPS_APP`. Review instance security, backups and any AWS charges before a real deployment.
 
-1. Open application in browser: `http://localhost` (local) or `http://<ec2-host>` (deployed)
-2. Open 2 browser tabs simultaneously
-3. Send a message from one tab
-4. ✅ Message should appear in both tabs instantly
+Go to **Actions → Validate and deploy to EC2 → Run workflow**, select `main` and explicitly confirm deploy. The workflow validates locally first, pins the SSH action, verifies the remote host fingerprint, uses a fast-forward-only Git update, and runs `docker compose up -d --build --wait`. It does not delete volumes, forcibly reset edits or prune the Docker host. Verify health afterward.
 
----
+This workflow is not a zero-downtime guarantee and has not been tested against a live EC2 instance as part of this safety review.
 
-## Deployment Commands
+## Limitations and next improvements
 
-```bash
-# Build and start
-docker compose up -d --build
+- A single HTTP application instance, not a high-availability or WebSocket service.
+- Current Compose file publishes both ports 80 and 3000; restrict direct backend ingress if deploying publicly.
+- TLS, persistent application storage, auth and observability are not implemented.
+- Review the base image version and pin container image versions before adopting a production deployment.
+- The project is a reproducible learning lab. No AWS resources are required for the local test.
 
-# View logs
-docker compose logs -f
+## Project files
 
-# Stop containers (preserve volumes)
-docker compose down
-
-# Commit changes
-git add .
-git commit -m "DevOps project submission"
-git push origin main
-```
-
----
-
-## Key Features
-
-- ✅ Real-time bidirectional communication
-- ✅ Containerized architecture
-- ✅ Reverse proxy configuration
-- ✅ Production-ready deployment
-- ✅ Multi-user support
-
----
-
-## Author
-
-DevOps Project 2026 - Submission Ready
+- `server.js`: Node HTTP response server.
+- `Dockerfile`: application container build.
+- `docker-compose.yml`: application and reverse-proxy services.
+- `nginx/default.conf`: HTTP proxy configuration.
+- `.github/workflows/deploy.yml`: PR validation and explicit manual EC2 deployment.
