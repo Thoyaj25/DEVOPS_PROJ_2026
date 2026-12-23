@@ -77,24 +77,30 @@ http://localhost
 ### Stop Containers
 
 ```bash
-docker compose down -v
+docker compose down
 ```
 
 ### AWS EC2 Deployment
+
+Pull requests validate the Compose configuration and run a local HTTP smoke test on a disposable GitHub-hosted runner. They do not connect to EC2.
+
+The EC2 workflow is manual-only after merge. To deploy, open **Actions → Validate and deploy to EC2 → Run workflow**, choose `main`, and explicitly confirm the deployment. It requires `EC2_HOST`, `EC2_SSH_KEY`, and a separately verified `EC2_HOST_FINGERPRINT` in GitHub Actions secrets. Use a dedicated, authorized deployment host and establish its SSH fingerprint through a trusted channel before setting the secret. Never commit or print those values.
+
+The remote checkout must already be on a clean `main` branch under `~/DEVOPS_APP`. Updates are fast-forward only; the workflow validates Compose and rebuilds the services without deleting volumes, resetting local changes or pruning the host. Verify application health after the deployment. This is a deployment lab, not a zero-downtime guarantee. Running EC2 and associated AWS resources may incur charges.
 
 ```bash
 # Deploy to EC2
 docker compose up -d --build
 
 # Access deployed application
-http://54.82.0.109
+http://<ec2-host>
 ```
 
 ---
 
 ## Testing the Application
 
-1. Open application in browser: `http://localhost` (local) or `http://54.82.0.109` (deployed)
+1. Open application in browser: `http://localhost` (local) or `http://<ec2-host>` (deployed)
 2. Open 2 browser tabs simultaneously
 3. Send a message from one tab
 4. ✅ Message should appear in both tabs instantly
@@ -110,8 +116,8 @@ docker compose up -d --build
 # View logs
 docker compose logs -f
 
-# Stop and clean up
-docker compose down -v
+# Stop containers (preserve volumes)
+docker compose down
 
 # Commit changes
 git add .
